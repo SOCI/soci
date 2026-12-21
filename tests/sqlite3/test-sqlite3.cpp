@@ -832,6 +832,42 @@ TEST_CASE("SQLite type inference", "[sqlite][sequence]")
     }
 }
 
+struct unsigned_type_table_creator : table_creator_base
+{
+    unsigned_type_table_creator(soci::session & sql)
+        : table_creator_base(sql)
+    {
+        sql << "create table soci_test(id integer primary key, "
+               "cuti tinyint unsigned, cusi smallint unsigned, "
+               "cui int unsigned, cubi bigint unsigned)";
+        sql << "insert into soci_test values(1, 200, 60000, 4000000000, 1000000000004)";
+    }
+};
+
+// MySQL-style "type unsigned" names used to be unrecognised, so the
+// columns were read as strings when the query had a bound parameter.
+TEST_CASE("SQLite unsigned type names", "[sqlite]")
+{
+    soci::session sql(backEnd, connectString);
+
+    unsigned_type_table_creator tableCreator(sql);
+
+    int id = 1;
+    row r;
+    sql << "select cuti, cusi, cui, cubi from soci_test where id = :id",
+        use(id), into(r);
+
+    CHECK(r.get_properties(0).get_db_type() == db_uint8);
+    CHECK(r.get_properties(1).get_db_type() == db_uint16);
+    CHECK(r.get_properties(2).get_db_type() == db_uint32);
+    CHECK(r.get_properties(3).get_db_type() == db_uint64);
+
+    CHECK(r.get<std::uint8_t>(0) == 200);
+    CHECK(r.get<std::uint16_t>(1) == 60000);
+    CHECK(r.get<std::uint32_t>(2) == 4000000000U);
+    CHECK(r.get<std::uint64_t>(3) == 1000000000004ULL);
+}
+
 TEST_CASE("SQLite DDL wrappers", "[sqlite][ddl]")
 {
     soci::session sql(backEnd, connectString);
