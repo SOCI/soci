@@ -23,6 +23,10 @@ namespace details
 namespace oracle
 {
 
+// Allocates and returns a LOB locator, without creating any LOB for it. Throws
+// on error.
+OCILobLocator * alloc_lob_locator(oracle_session_backend& session);
+
 // Creates and returns a temporary LOB object. Throws on error.
 OCILobLocator * create_temp_lob(oracle_session_backend& session);
 
@@ -34,7 +38,8 @@ void write_to_lob(oracle_session_backend& session,
 void read_from_lob(oracle_session_backend& session,
     OCILobLocator * lobp, std::string & value);
 
-// Frees a temporary LOB object. Doesn't throw.
+// Frees a LOB locator and the temporary LOB object it refers to, if any.
+// Doesn't throw.
 void free_temp_lob(oracle_session_backend& session, OCILobLocator * lobp);
 
 } // namespace oracle

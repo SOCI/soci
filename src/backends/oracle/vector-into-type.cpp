@@ -229,14 +229,15 @@ void oracle_vector_into_type_backend::pre_exec(int /* num */)
 {
     if (type_ == x_xmltype || type_ == x_longstring)
     {
-        // Lazy initialization of the temporary LOB objects, which are reused if
-        // the statement is executed again.
+        // Lazy initialization of the LOB locators, which are reused if the
+        // statement is executed again. They're filled by fetching the data, so
+        // there is no need to create any temporary LOBs for them.
         OCILobLocator** const lobps = reinterpret_cast<OCILobLocator**>(buf_);
 
         std::size_t const vecSize = size();
         for (; lobCount_ < vecSize; ++lobCount_)
         {
-            lobps[lobCount_] = create_temp_lob(statement_.session_);
+            lobps[lobCount_] = alloc_lob_locator(statement_.session_);
         }
     }
 }
