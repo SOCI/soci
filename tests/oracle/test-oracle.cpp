@@ -1547,6 +1547,71 @@ TEST_CASE("Bulk iterators", "[oracle][bulkiters]")
     sql << "drop table t";
 }
 
+// Return the string value of the types stored as CLOBs.
+static std::string& clob_string(long_string& ls) { return ls.value; }
+static std::string& clob_string(xml_type& xml) { return xml.value; }
+
+// Insert a part of a vector and fetch it back into the middle of another one.
+template <typename T>
+static void check_clob_bulk_iterators(soci::session& sql,
+    std::string const& insert, std::string const& select)
+{
+    std::vector<int> ids{0, 1, 2, 3};
+    std::vector<T> v(4);
+    for (std::size_t i = 0; i != v.size(); ++i)
+    {
+        clob_string(v[i]) = "<v>" + std::to_string(i) + "</v>";
+    }
+
+    std::size_t begin = 1;
+    std::size_t end = 3;
+    sql << insert, use(ids, begin, end), use(v, begin, end);
+
+    std::vector<T> out(10);
+    for (auto& s : out)
+    {
+        clob_string(s) = "unchanged";
+    }
+
+    begin = 5;
+    end = 10;
+    sql << select, into(out, begin, end);
+
+    CHECK(end == 7);
+    for (std::size_t i = 0; i != out.size(); ++i)
+    {
+        // Oracle may append a new line when converting XML to CLOB.
+        std::string value = clob_string(out[i]);
+        value.erase(value.find_last_not_of('\n') + 1);
+
+        CAPTURE(i);
+        CHECK(value ==
+            (i == 5 ? "<v>1</v>" : i == 6 ? "<v>2</v>" : "unchanged"));
+    }
+}
+
+TEST_CASE("Bulk iterators with CLOB", "[oracle][bulkiters][clob]")
+{
+    soci::session sql(backEnd, connectString);
+
+    table_creator_for_clob tableCreator(sql);
+
+    check_clob_bulk_iterators<long_string>(sql,
+        "insert into soci_test(id, s) values(:id, :s)",
+        "select s from soci_test order by id");
+}
+
+TEST_CASE("Bulk iterators with XML", "[oracle][bulkiters][xml]")
+{
+    soci::session sql(backEnd, connectString);
+
+    table_creator_for_xml tableCreator(sql);
+
+    check_clob_bulk_iterators<xml_type>(sql,
+        "insert into soci_test(id, x) values(:id, xmltype(:x))",
+        "select t.x.getClobVal() from soci_test t order by id");
+}
+
 TEST_CASE ( "Oracle CLOB", "[oracle][clob]" )
 {
     soci::session sql ( backEnd, connectString );
