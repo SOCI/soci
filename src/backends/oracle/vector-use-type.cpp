@@ -195,8 +195,11 @@ void oracle_vector_use_type_backend::prepare_for_bind(
             std::size_t const vecSize = size();
             prepare_indicators(vecSize);
 
+            // All locators are initially null, so that free_buffer() can be
+            // used even if creating some of the LOBs fails.
             sb4 const dlen = sizeof(OCILobLocator*);
-            buf_ = new char[dlen * vecSize];
+            buf_ = new char[dlen * vecSize]();
+            lobCount_ = vecSize;
 
             oracleType = SQLT_CLOB;
             data = buf_;
@@ -242,9 +245,13 @@ void oracle_vector_use_type_backend::bind_by_name_bulk(
 
 void oracle_vector_use_type_backend::pre_use(indicator const *ind)
 {
-    ub2 oracleType;
-    sb4 elementSize;
-    void * dataBuf;
+    ub2 oracleType SOCI_DUMMY_INIT(0);
+    sb4 elementSize SOCI_DUMMY_INIT(0);
+    void * dataBuf SOCI_DUMMY_INIT(nullptr);
+
+    // The buffer is allocated again below, so free the one used by the
+    // previous execution of the statement, if any.
+    free_buffer();
 
     prepare_for_bind(dataBuf, elementSize, oracleType);
 
@@ -319,11 +326,7 @@ void oracle_vector_use_type_backend::pre_use(indicator const *ind)
         std::size_t const vecSize = size();
         for (std::size_t i = 0; i != vecSize; ++i)
         {
-            if (ind && ind[begin_ + i] == i_null)
-            {
-                lobps[i] = nullptr;
-            }
-            else
+            if (!ind || ind[begin_ + i] != i_null)
             {
                 lobps[i] = create_temp_lob(statement_.session_);
                 write_to_lob(statement_.session_, lobps[i],
@@ -408,26 +411,30 @@ std::size_t oracle_vector_use_type_backend::full_size() const
     return get_vector_size(type_, data_);
 }
 
-void oracle_vector_use_type_backend::clean_up()
+void oracle_vector_use_type_backend::free_buffer()
 {
-    if (type_ == x_longstring || type_ == x_xmltype)
+    // Don't use size() here, the vector could have been resized since the LOBs
+    // were created.
+    OCILobLocator** const lobps = reinterpret_cast<OCILobLocator**>(buf_);
+    for (std::size_t i = 0; i != lobCount_; ++i)
     {
-        OCILobLocator** const lobps = reinterpret_cast<OCILobLocator**>(buf_);
-        std::size_t const vecSize = size();
-        for (std::size_t i = 0; i != vecSize; ++i)
+        if (lobps[i] != nullptr)
         {
-            if (lobps[i] != nullptr)
-            {
-                free_temp_lob(statement_.session_, lobps[i]);
-            }
+            free_lob(statement_.session_, lobps[i]);
         }
     }
+    lobCount_ = 0;
 
     if (buf_ != nullptr)
     {
         delete [] buf_;
         buf_ = nullptr;
     }
+}
+
+void oracle_vector_use_type_backend::clean_up()
+{
+    free_buffer();
 
     if (bindp_ != nullptr)
     {

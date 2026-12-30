@@ -324,17 +324,32 @@ OCILobLocator * oracle::create_temp_lob(oracle_session_backend& session)
         OCI_TEMP_CLOB, OCI_ATTR_NOCACHE, OCI_DURATION_SESSION);
     if (res != OCI_SUCCESS)
     {
-        throw oracle_soci_error(res, session.errhp_);
+        oracle_soci_error const err(res, session.errhp_);
+        OCIDescriptorFree(lobp, OCI_DTYPE_LOB);
+        throw err;
     }
 
     return lobp;
 }
 
-void oracle::free_temp_lob(oracle_session_backend& session,
-    OCILobLocator * lobp)
+void oracle::free_temp_lob(oracle_session_backend& session, OCILobLocator * lobp)
 {
-    // ignore errors from this call
-    (void) OCILobFreeTemporary(session.svchp_, session.errhp_, lobp);
+    // Checking this doesn't require a round trip to the server, unlike freeing
+    // the LOB, so avoid the latter for the LOBs stored in the database.
+    boolean is_temporary = FALSE;
+    sword res = OCILobIsTemporary(session.envhp_, session.errhp_, lobp,
+        &is_temporary);
+
+    if (res == OCI_SUCCESS && is_temporary)
+    {
+        // ignore errors from this call
+        (void) OCILobFreeTemporary(session.svchp_, session.errhp_, lobp);
+    }
+}
+
+void oracle::free_lob(oracle_session_backend& session, OCILobLocator * lobp)
+{
+    free_temp_lob(session, lobp);
 
     // free LOB Locator
     OCIDescriptorFree(lobp, OCI_DTYPE_LOB);
@@ -342,6 +357,15 @@ void oracle::free_temp_lob(oracle_session_backend& session,
 
 void oracle_standard_use_type_backend::pre_exec(int /* num */)
 {
+    if ((type_ == x_xmltype || type_ == x_longstring) && ociData_)
+    {
+        // Free the LOB used by the previous execution of the statement. It
+        // can't be reused, as executing a PL/SQL block may have replaced it
+        // with a LOB stored in the database, which must not be modified.
+        free_lob(statement_.session_, static_cast<OCILobLocator *>(ociData_));
+        ociData_ = nullptr;
+    }
+
     switch (type_)
     {
     case x_xmltype:
@@ -723,7 +747,7 @@ void oracle_standard_use_type_backend::clean_up()
         {
             case x_xmltype:
             case x_longstring:
-                free_temp_lob(statement_.session_, static_cast<OCILobLocator *>(ociData_));
+                free_lob(statement_.session_, static_cast<OCILobLocator *>(ociData_));
                 break;
 
             case x_blob:

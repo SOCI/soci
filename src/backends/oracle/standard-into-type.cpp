@@ -157,15 +157,12 @@ void oracle_standard_into_type_backend::define_by_pos(
         {
             oracleType = SQLT_CLOB;
 
-            // lazy initialization of the temporary LOB object,
-            // actual creation of this object is in pre_exec, which
-            // is called right before statement's execute
+            // Only the locator is needed, fetching the data makes it refer to
+            // the LOB.
+            ociData_ = alloc_lob_locator(statement_.session_);
 
-            OCILobLocator * lobp = nullptr;
-
-            size = sizeof(lobp);
+            size = sizeof(ociData_);
             data = &ociData_;
-            ociData_ = lobp;
         }
         break;
     default:
@@ -186,11 +183,7 @@ void oracle_standard_into_type_backend::define_by_pos(
 
 void oracle_standard_into_type_backend::pre_exec(int /* num */)
 {
-    if (type_ == x_xmltype || type_ == x_longstring)
-    {
-        // lazy initialization of the temporary LOB object
-        ociData_ = create_temp_lob(statement_.session_);
-    }
+    // nothing to do
 }
 
 void oracle_standard_into_type_backend::pre_fetch()
@@ -320,6 +313,11 @@ void oracle_standard_into_type_backend::post_fetch(
 
                 read_from_lob(statement_.session_,
                     lobp, exchange_type_cast<x_xmltype>(data_).value);
+
+                // The query may return a temporary LOB, which must be
+                // freed now, as fetching the next row replaces the
+                // locator referring to it.
+                free_temp_lob(statement_.session_, lobp);
             }
         }
         else if (type_ == x_longstring)
@@ -330,6 +328,8 @@ void oracle_standard_into_type_backend::post_fetch(
 
                 read_from_lob(statement_.session_,
                     lobp, exchange_type_cast<x_longstring>(data_).value);
+
+                free_temp_lob(statement_.session_, lobp);
             }
         }
         else if (type_ == x_blob)
@@ -339,7 +339,21 @@ void oracle_standard_into_type_backend::post_fetch(
             oracle_blob_backend *bbe
                 = static_cast<oracle_blob_backend *>(b->get_backend());
 
-            bbe->set_lob_locator(reinterpret_cast<oracle_blob_backend::locator_t>(ociData_));
+            if (indOCIHolder_ != -1)
+            {
+                OCILobLocator * lobp = static_cast<OCILobLocator *>(ociData_);
+
+                bbe->set_lob_locator(lobp);
+
+                // If the query returned a temporary LOB, the blob object uses
+                // its own copy of it now, so the original one must be freed.
+                free_temp_lob(statement_.session_, lobp);
+            }
+            else
+            {
+                // Don't leave the value of the previous row in it.
+                bbe->reset();
+            }
         }
     }
 
@@ -386,11 +400,8 @@ void oracle_standard_into_type_backend::clean_up()
         {
             case x_xmltype:
             case x_longstring:
-                free_temp_lob(statement_.session_, static_cast<OCILobLocator *>(ociData_));
-                break;
-
             case x_blob:
-                OCIDescriptorFree(ociData_, OCI_DTYPE_LOB);
+                free_lob(statement_.session_, static_cast<OCILobLocator *>(ociData_));
                 break;
 
             default:
