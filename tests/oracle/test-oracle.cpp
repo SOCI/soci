@@ -1547,6 +1547,69 @@ TEST_CASE("Bulk iterators", "[oracle][bulkiters]")
     sql << "drop table t";
 }
 
+// Insert a part of a vector and fetch it back into the middle of another one.
+template <typename T>
+static void check_clob_bulk_iterators(soci::session& sql,
+    std::string const& insert, std::string const& select)
+{
+    std::vector<int> ids{0, 1, 2, 3};
+    std::vector<T> v(4);
+    for (std::size_t i = 0; i != v.size(); ++i)
+    {
+        v[i].value = "<v>" + std::to_string(i) + "</v>";
+    }
+
+    std::size_t begin = 1;
+    std::size_t end = 3;
+    sql << insert, use(ids, begin, end), use(v, begin, end);
+
+    // Use a range bigger than the number of rows and starting elsewhere.
+    std::vector<T> out(5);
+    begin = 2;
+    end = 5;
+    sql << select, into(out, begin, end);
+
+    CHECK(end == 4);
+
+    std::vector<std::string> values;
+    for (auto const& elem : out)
+    {
+        std::string value = elem.value;
+
+        // Oracle appends a new line when converting XML to CLOB, get rid of it.
+        if (!value.empty() && value.back() == '\n')
+            value.pop_back();
+
+        values.push_back(value);
+    }
+
+    // Only the elements in the range should have been filled.
+    std::vector<std::string> const expected{"", "", "<v>1</v>", "<v>2</v>", ""};
+    CHECK(values == expected);
+}
+
+TEST_CASE("Bulk iterators with CLOB", "[oracle][bulkiters][clob]")
+{
+    soci::session sql(backEnd, connectString);
+
+    table_creator_for_clob tableCreator(sql);
+
+    check_clob_bulk_iterators<long_string>(sql,
+        "insert into soci_test(id, s) values(:id, :s)",
+        "select s from soci_test order by id");
+}
+
+TEST_CASE("Bulk iterators with XML", "[oracle][bulkiters][xml]")
+{
+    soci::session sql(backEnd, connectString);
+
+    table_creator_for_xml tableCreator(sql);
+
+    check_clob_bulk_iterators<xml_type>(sql,
+        "insert into soci_test(id, x) values(:id, xmltype(:x))",
+        "select t.x.getClobVal() from soci_test t order by id");
+}
+
 TEST_CASE ( "Oracle CLOB", "[oracle][clob]" )
 {
     soci::session sql ( backEnd, connectString );
