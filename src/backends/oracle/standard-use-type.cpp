@@ -330,8 +330,7 @@ OCILobLocator * oracle::create_temp_lob(oracle_session_backend& session)
     return lobp;
 }
 
-void oracle::free_fetched_lob(oracle_session_backend& session,
-    OCILobLocator * lobp)
+void oracle::free_temp_lob(oracle_session_backend& session, OCILobLocator * lobp)
 {
     // Checking this doesn't require a round trip to the server, unlike freeing
     // the LOB, so avoid the latter for the LOBs stored in the database.
@@ -346,11 +345,9 @@ void oracle::free_fetched_lob(oracle_session_backend& session,
     }
 }
 
-void oracle::free_temp_lob(oracle_session_backend& session,
-    OCILobLocator * lobp)
+void oracle::free_lob(oracle_session_backend& session, OCILobLocator * lobp)
 {
-    // ignore errors from this call
-    (void) OCILobFreeTemporary(session.svchp_, session.errhp_, lobp);
+    free_temp_lob(session, lobp);
 
     // free LOB Locator
     OCIDescriptorFree(lobp, OCI_DTYPE_LOB);
@@ -739,7 +736,7 @@ void oracle_standard_use_type_backend::clean_up()
         {
             case x_xmltype:
             case x_longstring:
-                free_temp_lob(statement_.session_, static_cast<OCILobLocator *>(ociData_));
+                free_lob(statement_.session_, static_cast<OCILobLocator *>(ociData_));
                 break;
 
             case x_blob:

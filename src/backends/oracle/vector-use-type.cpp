@@ -418,7 +418,7 @@ void oracle_vector_use_type_backend::clean_up()
         {
             if (lobps[i] != nullptr)
             {
-                free_temp_lob(statement_.session_, lobps[i]);
+                free_lob(statement_.session_, lobps[i]);
             }
         }
     }

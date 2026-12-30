@@ -353,7 +353,7 @@ void oracle_vector_into_type_backend::post_fetch(bool gotData, indicator * ind)
                     // The query may return a temporary LOB, which must be
                     // freed now, as fetching the next row replaces the
                     // locator referring to it.
-                    free_fetched_lob(statement_.session_, lobps[i]);
+                    free_temp_lob(statement_.session_, lobps[i]);
                 }
             }
         }
@@ -456,7 +456,7 @@ void oracle_vector_into_type_backend::clean_up()
         // rows fetched, i.e. is typically empty after fetching all of them.
         for (std::size_t i = 0; i != lobCount_; ++i)
         {
-            free_temp_lob(statement_.session_, lobps[i]);
+            free_lob(statement_.session_, lobps[i]);
         }
         lobCount_ = 0;
     }

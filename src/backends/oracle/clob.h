@@ -40,11 +40,11 @@ void read_from_lob(oracle_session_backend& session,
 
 // Frees the temporary LOB object the locator refers to, if any, but not the
 // locator itself, which can be reused. Doesn't throw.
-void free_fetched_lob(oracle_session_backend& session, OCILobLocator * lobp);
+void free_temp_lob(oracle_session_backend& session, OCILobLocator * lobp);
 
 // Frees a LOB locator and the temporary LOB object it refers to, if any.
 // Doesn't throw.
-void free_temp_lob(oracle_session_backend& session, OCILobLocator * lobp);
+void free_lob(oracle_session_backend& session, OCILobLocator * lobp);
 
 } // namespace oracle
 
