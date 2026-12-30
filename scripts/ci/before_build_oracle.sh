@@ -21,6 +21,8 @@ grant create session, alter any procedure to travis;
 -- required by the connection loss tests, which kill the session being tested
 grant select on v_\$session to travis;
 grant alter system to travis;
+-- required by the test checking that temporary LOBs are not leaked
+grant select on v_\$temporary_lobs to travis;
 SQL
 
 # increase default=40 value of processes to prevent ORA-12520 failures while testing

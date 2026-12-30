@@ -1547,6 +1547,84 @@ end;
     REQUIRE(ls.value.length() == test_utf8.length() + 2*xCount);
 }
 
+TEST_CASE("Oracle CLOB temporary LOBs", "[oracle][clob]")
+{
+    soci::session sql(backEnd, connectString);
+
+    table_creator_for_clob clob_table(sql);
+    for (int i = 1; i <= 5; ++i)
+    {
+        sql << "insert into soci_test(id, s) values(:id, 'row' || :n)",
+               use(i), use(i);
+    }
+
+    // Returns the number of temporary LOBs existing in this session.
+    auto const count_temp_lobs = [&sql]()
+    {
+        int count = -1;
+        sql << "select nvl(sum(cache_lobs + nocache_lobs + abstract_lobs), 0) "
+               "from v$temporary_lobs where sid = sys_context('userenv', 'sid')",
+               into(count);
+        return count;
+    };
+
+    int const count_before = count_temp_lobs();
+
+    std::string expr;
+
+    SECTION("Stored CLOB")
+    {
+        expr = "s";
+    }
+
+    // Check fetching the rows one by one, executing the statement twice.
+    {
+        long_string ls;
+        statement st = (sql.prepare <<
+            "select " + expr + " from soci_test order by id", into(ls));
+
+        for (int n = 0; n < 2; ++n)
+        {
+            st.execute();
+
+            int row = 0;
+            while (st.fetch())
+            {
+                CHECK(ls.value == "row" + std::to_string(++row));
+            }
+            CHECK(row == 5);
+        }
+    }
+
+    CHECK(count_temp_lobs() == count_before);
+
+    // And also fetching them into a vector which is too small for all of them.
+    {
+        std::vector<long_string> v(2);
+        statement st = (sql.prepare <<
+            "select " + expr + " from soci_test order by id", into(v));
+
+        for (int n = 0; n < 2; ++n)
+        {
+            v.resize(2);
+            st.execute();
+
+            int row = 0;
+            while (st.fetch())
+            {
+                for (auto const& ls : v)
+                {
+                    CHECK(ls.value == "row" + std::to_string(++row));
+                }
+                v.resize(2);
+            }
+            CHECK(row == 5);
+        }
+    }
+
+    CHECK(count_temp_lobs() == count_before);
+}
+
 
 TEST_CASE("next sequence value", "[oracle][get_next_sequence_value()]")
 {
