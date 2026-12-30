@@ -180,7 +180,9 @@ jobs:
               ;;
 
             macOS)
-              set_env_var PGDATA /opt/homebrew/var/postgresql@14
+              set_env_var PGDATA /opt/homebrew/var/postgresql@18
+              # This formula is keg-only, so its binaries are not in PATH by default.
+              echo /opt/homebrew/opt/postgresql@18/bin >> $GITHUB_PATH
               ;;
           esac
 

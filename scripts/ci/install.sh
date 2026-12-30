@@ -66,7 +66,7 @@ case "$(uname)" in
     Darwin)
         case "${SOCI_CI_BACKEND}" in
             postgresql)
-                brew install postgresql@14
+                brew install postgresql@18
                 ;;
         esac
         ;;
