@@ -301,17 +301,24 @@ void oracle::write_to_lob(
     }
 }
 
-OCILobLocator * oracle::create_temp_lob(oracle_session_backend& session)
+OCILobLocator * oracle::alloc_lob_locator(oracle_session_backend& session)
 {
     OCILobLocator * lobp;
     sword res = OCIDescriptorAlloc(session.envhp_,
         reinterpret_cast<dvoid**>(&lobp), OCI_DTYPE_LOB, 0, nullptr);
     if (res != OCI_SUCCESS)
     {
-        throw oracle_soci_error(res, session.errhp_);
+        throw soci_error("Cannot allocate the LOB locator");
     }
 
-    res = OCILobCreateTemporary(session.svchp_,
+    return lobp;
+}
+
+OCILobLocator * oracle::create_temp_lob(oracle_session_backend& session)
+{
+    OCILobLocator * lobp = alloc_lob_locator(session);
+
+    sword res = OCILobCreateTemporary(session.svchp_,
         session.errhp_,
         lobp, 0, SQLCS_IMPLICIT,
         OCI_TEMP_CLOB, OCI_ATTR_NOCACHE, OCI_DURATION_SESSION);
