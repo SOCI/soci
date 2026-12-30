@@ -1547,6 +1547,18 @@ end;
     REQUIRE(ls.value.length() == test_utf8.length() + 2*xCount);
 }
 
+// Returns the number of temporary LOBs existing in this session.
+//
+// Note that this requires SELECT privilege on V$TEMPORARY_LOBS.
+static int count_temp_lobs(soci::session& sql)
+{
+    int count = -1;
+    sql << "select nvl(sum(cache_lobs + nocache_lobs + abstract_lobs), 0) "
+           "from v$temporary_lobs where sid = sys_context('userenv', 'sid')",
+           into(count);
+    return count;
+}
+
 TEST_CASE("Oracle CLOB temporary LOBs", "[oracle][clob]")
 {
     soci::session sql(backEnd, connectString);
@@ -1558,17 +1570,7 @@ TEST_CASE("Oracle CLOB temporary LOBs", "[oracle][clob]")
                use(i), use(i);
     }
 
-    // Returns the number of temporary LOBs existing in this session.
-    auto const count_temp_lobs = [&sql]()
-    {
-        int count = -1;
-        sql << "select nvl(sum(cache_lobs + nocache_lobs + abstract_lobs), 0) "
-               "from v$temporary_lobs where sid = sys_context('userenv', 'sid')",
-               into(count);
-        return count;
-    };
-
-    int const count_before = count_temp_lobs();
+    int const count_before = count_temp_lobs(sql);
 
     std::string expr;
 
@@ -1601,7 +1603,7 @@ TEST_CASE("Oracle CLOB temporary LOBs", "[oracle][clob]")
         }
     }
 
-    CHECK(count_temp_lobs() == count_before);
+    CHECK(count_temp_lobs(sql) == count_before);
 
     // And also fetching them into a vector which is too small for all of them.
     {
@@ -1627,7 +1629,7 @@ TEST_CASE("Oracle CLOB temporary LOBs", "[oracle][clob]")
         }
     }
 
-    CHECK(count_temp_lobs() == count_before);
+    CHECK(count_temp_lobs(sql) == count_before);
 }
 
 TEST_CASE("Oracle nested statement with CLOB", "[oracle][clob]")
@@ -1650,6 +1652,119 @@ TEST_CASE("Oracle nested statement with CLOB", "[oracle][clob]")
         CHECK(ls.value == "row" + std::to_string(++row));
     }
     CHECK(row == 2);
+}
+
+TEST_CASE("Oracle CLOB parameters temporary LOBs", "[oracle][clob]")
+{
+    soci::session sql(backEnd, connectString);
+
+    table_creator_for_clob clob_table(sql);
+
+    int const count_before = count_temp_lobs(sql);
+
+    SECTION("Single value")
+    {
+        {
+            int id = 0;
+            long_string ls;
+            statement st = (sql.prepare <<
+                "insert into soci_test(id, s) values(:id, :s)",
+                use(id), use(ls));
+
+            for (id = 1; id <= 5; ++id)
+            {
+                ls.value = "row" + std::to_string(id);
+                st.execute(true);
+            }
+        }
+
+        CHECK(count_temp_lobs(sql) == count_before);
+
+        for (int id = 1; id <= 5; ++id)
+        {
+            long_string ls;
+            sql << "select s from soci_test where id = :id", use(id), into(ls);
+            CHECK(ls.value == "row" + std::to_string(id));
+        }
+    }
+
+    SECTION("Vector")
+    {
+        int count = 0;
+
+        {
+            std::vector<int> ids(3);
+            std::vector<long_string> v(3);
+            std::vector<indicator> inds(3);
+            statement st = (sql.prepare <<
+                "insert into soci_test(id, s) values(:id, :s)",
+                use(ids), use(v, inds));
+
+            // Use fewer and fewer elements, as when inserting the last rows.
+            for (std::size_t size = 3; size > 0; --size)
+            {
+                ids.resize(size);
+                v.resize(size);
+                inds.resize(size);
+                for (std::size_t i = 0; i != size; ++i)
+                {
+                    ids[i] = count++;
+                    v[i].value = "row" + std::to_string(ids[i]);
+                    inds[i] = i == 1 ? i_null : i_ok;
+                }
+                st.execute(true);
+            }
+        }
+
+        CHECK(count_temp_lobs(sql) == count_before);
+
+        // The second elements of the first two vectors were null.
+        for (int id = 0; id < count; ++id)
+        {
+            long_string ls;
+            indicator ind;
+            sql << "select s from soci_test where id = :id",
+                   use(id), into(ls, ind);
+            if (id == 1 || id == 4)
+            {
+                CHECK(ind == i_null);
+            }
+            else
+            {
+                CHECK(ind == i_ok);
+                CHECK(ls.value == "row" + std::to_string(id));
+            }
+        }
+    }
+
+    SECTION("Vector in a statement which is never executed")
+    {
+        // Check that cleaning up works even if no LOBs were created.
+        std::vector<long_string> v(3);
+        statement st = (sql.prepare <<
+            "insert into soci_test(s) values(:s)", use(v));
+    }
+
+    SECTION("Parameter replaced with a stored CLOB by PL/SQL")
+    {
+        sql << "insert into soci_test(id, s) values(1, 'stored')";
+
+        {
+            long_string ls;
+            ls.value = "parameter";
+            statement st = (sql.prepare <<
+                "begin select s into :s from soci_test where id = 1 for update; end;",
+                use(ls));
+            st.execute(true);
+            st.execute(true);
+        }
+
+        // Check that executing the statement again didn't overwrite the stored
+        // CLOB. The temporary one is leaked in this case, so don't check for it.
+        long_string ls;
+        sql << "select s from soci_test where id = 1", into(ls);
+        CHECK(ls.value == "stored");
+    }
 }
 
 

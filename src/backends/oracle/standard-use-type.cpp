@@ -324,7 +324,9 @@ OCILobLocator * oracle::create_temp_lob(oracle_session_backend& session)
         OCI_TEMP_CLOB, OCI_ATTR_NOCACHE, OCI_DURATION_SESSION);
     if (res != OCI_SUCCESS)
     {
-        throw oracle_soci_error(res, session.errhp_);
+        oracle_soci_error const err(res, session.errhp_);
+        OCIDescriptorFree(lobp, OCI_DTYPE_LOB);
+        throw err;
     }
 
     return lobp;
@@ -355,6 +357,15 @@ void oracle::free_lob(oracle_session_backend& session, OCILobLocator * lobp)
 
 void oracle_standard_use_type_backend::pre_exec(int /* num */)
 {
+    if ((type_ == x_xmltype || type_ == x_longstring) && ociData_)
+    {
+        // Free the LOB used by the previous execution of the statement. It
+        // can't be reused, as executing a PL/SQL block may have replaced it
+        // with a LOB stored in the database, which must not be modified.
+        free_lob(statement_.session_, static_cast<OCILobLocator *>(ociData_));
+        ociData_ = nullptr;
+    }
+
     switch (type_)
     {
     case x_xmltype:

@@ -154,7 +154,7 @@ struct oracle_vector_use_type_backend : details::vector_use_type_backend
 {
     oracle_vector_use_type_backend(oracle_statement_backend &st)
         : statement_(st), bindp_(nullptr),
-          data_(nullptr), buf_(nullptr), bind_position_(0) {}
+          data_(nullptr), buf_(nullptr), lobCount_(0), bind_position_(0) {}
 
     void bind_by_pos(int & position,
         void * data, details::exchange_type type) override
@@ -190,12 +190,16 @@ struct oracle_vector_use_type_backend : details::vector_use_type_backend
 
     void clean_up() override;
 
+    // frees buf_ and the LOBs stored in it, if any
+    void free_buffer();
+
     oracle_statement_backend &statement_;
 
     OCIBind *bindp_;
     std::vector<sb2> indOCIHolderVec_;
     void *data_;
     char *buf_;        // generic buffer
+    std::size_t lobCount_; // number of LOB locators in buf_, some may be null
     details::exchange_type type_;
     std::size_t begin_;
     std::size_t * end_;
