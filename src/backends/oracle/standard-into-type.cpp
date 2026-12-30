@@ -341,7 +341,13 @@ void oracle_standard_into_type_backend::post_fetch(
 
             if (indOCIHolder_ != -1)
             {
-                bbe->set_lob_locator(static_cast<OCILobLocator *>(ociData_));
+                OCILobLocator * lobp = static_cast<OCILobLocator *>(ociData_);
+
+                bbe->set_lob_locator(lobp);
+
+                // If the query returned a temporary LOB, the blob object uses
+                // its own copy of it now, so the original one must be freed.
+                free_temp_lob(statement_.session_, lobp);
             }
             else
             {
@@ -394,11 +400,8 @@ void oracle_standard_into_type_backend::clean_up()
         {
             case x_xmltype:
             case x_longstring:
-                free_lob(statement_.session_, static_cast<OCILobLocator *>(ociData_));
-                break;
-
             case x_blob:
-                OCIDescriptorFree(ociData_, OCI_DTYPE_LOB);
+                free_lob(statement_.session_, static_cast<OCILobLocator *>(ociData_));
                 break;
 
             default:

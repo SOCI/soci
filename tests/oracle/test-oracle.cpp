@@ -1797,6 +1797,49 @@ TEST_CASE("Oracle null BLOB", "[oracle][blob]")
     CHECK(!st.fetch());
 }
 
+TEST_CASE("Oracle BLOB temporary LOBs", "[oracle][blob]")
+{
+    soci::session sql(backEnd, connectString);
+
+    int const count_before = count_temp_lobs(sql);
+
+    {
+        blob b(sql);
+        indicator ind;
+        statement st = (sql.prepare <<
+            "select case when level <> 2 then "
+            "to_blob(utl_raw.cast_to_raw('row' || level)) end "
+            "from dual connect by level <= 3", into(b, ind));
+
+        // Check that executing the statement again works too.
+        for (int n = 0; n < 2; ++n)
+        {
+            st.execute();
+
+            int row = 0;
+            while (st.fetch())
+            {
+                ++row;
+                std::string s(b.get_len(), '\0');
+                if (row == 2)
+                {
+                    CHECK(ind == i_null);
+                    CHECK(s.empty());
+                }
+                else
+                {
+                    CHECK(ind == i_ok);
+                    b.read_from_start(&s[0], s.size());
+                    CHECK(s == "row" + std::to_string(row));
+                }
+            }
+            CHECK(row == 3);
+        }
+    }
+
+    CHECK(count_temp_lobs(sql) == count_before);
+}
+
 
 TEST_CASE("next sequence value", "[oracle][get_next_sequence_value()]")
 {
