@@ -229,13 +229,14 @@ void oracle_vector_into_type_backend::pre_exec(int /* num */)
 {
     if (type_ == x_xmltype || type_ == x_longstring)
     {
-        // lazy initialization of the temporary LOB objects
+        // Lazy initialization of the temporary LOB objects, which are reused if
+        // the statement is executed again.
         OCILobLocator** const lobps = reinterpret_cast<OCILobLocator**>(buf_);
 
         std::size_t const vecSize = size();
-        for (std::size_t i = 0; i != vecSize; ++i)
+        for (; lobCount_ < vecSize; ++lobCount_)
         {
-            lobps[i] = create_temp_lob(statement_.session_);
+            lobps[lobCount_] = create_temp_lob(statement_.session_);
         }
     }
 }
@@ -445,11 +446,13 @@ void oracle_vector_into_type_backend::clean_up()
     {
         OCILobLocator** lobps = reinterpret_cast<OCILobLocator**>(buf_);
 
-        std::size_t const vecSize = size();
-        for (std::size_t i = 0; i != vecSize; ++i)
+        // Don't use size() here, the vector is truncated to the number of the
+        // rows fetched, i.e. is typically empty after fetching all of them.
+        for (std::size_t i = 0; i != lobCount_; ++i)
         {
             free_temp_lob(statement_.session_, lobps[i]);
         }
+        lobCount_ = 0;
     }
 
     if (defnp_ != nullptr)

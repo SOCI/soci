@@ -74,7 +74,7 @@ struct oracle_vector_into_type_backend : details::vector_into_type_backend
 {
     oracle_vector_into_type_backend(oracle_statement_backend &st)
         : statement_(st), defnp_(nullptr),
-        data_(nullptr), buf_(nullptr), user_ranges_(true) {}
+        data_(nullptr), buf_(nullptr), lobCount_(0), user_ranges_(true) {}
 
     void define_by_pos(int &position,
         void *data, details::exchange_type type) override
@@ -107,6 +107,7 @@ struct oracle_vector_into_type_backend : details::vector_into_type_backend
     std::vector<sb2> indOCIHolderVec_;
     void *data_;
     char *buf_;              // generic buffer
+    std::size_t lobCount_;   // number of LOB locators allocated in buf_
     details::exchange_type type_;
     std::size_t begin_;
     std::size_t * end_;
