@@ -339,7 +339,15 @@ void oracle_standard_into_type_backend::post_fetch(
             oracle_blob_backend *bbe
                 = static_cast<oracle_blob_backend *>(b->get_backend());
 
-            bbe->set_lob_locator(reinterpret_cast<oracle_blob_backend::locator_t>(ociData_));
+            if (indOCIHolder_ != -1)
+            {
+                bbe->set_lob_locator(static_cast<OCILobLocator *>(ociData_));
+            }
+            else
+            {
+                // Don't leave the value of the previous row in it.
+                bbe->reset();
+            }
         }
     }
 

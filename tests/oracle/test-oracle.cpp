@@ -1767,6 +1767,36 @@ TEST_CASE("Oracle CLOB parameters temporary LOBs", "[oracle][clob]")
     }
 }
 
+TEST_CASE("Oracle null BLOB", "[oracle][blob]")
+{
+    soci::session sql(backEnd, connectString);
+
+    table_creator_for_blob tableCreator(sql);
+    sql << "insert into soci_test(id, b) values(1, utl_raw.cast_to_raw('row1'))";
+    sql << "insert into soci_test(id, b) values(2, null)";
+    sql << "insert into soci_test(id, b) values(3, utl_raw.cast_to_raw('row3'))";
+
+    blob b(sql);
+    indicator ind;
+    statement st = (sql.prepare <<
+        "select b from soci_test order by id", into(b, ind));
+    st.execute();
+
+    REQUIRE(st.fetch());
+    CHECK(ind == i_ok);
+    CHECK(b.get_len() == 4);
+
+    REQUIRE(st.fetch());
+    CHECK(ind == i_null);
+    CHECK(b.get_len() == 0);
+
+    REQUIRE(st.fetch());
+    CHECK(ind == i_ok);
+    CHECK(b.get_len() == 4);
+
+    CHECK(!st.fetch());
+}
+
 
 TEST_CASE("next sequence value", "[oracle][get_next_sequence_value()]")
 {
