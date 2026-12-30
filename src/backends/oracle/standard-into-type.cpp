@@ -325,6 +325,11 @@ void oracle_standard_into_type_backend::post_fetch(
 
                 read_from_lob(statement_.session_,
                     lobp, exchange_type_cast<x_xmltype>(data_).value);
+
+                // The query may return a temporary LOB, which must be
+                // freed now, as fetching the next row replaces the
+                // locator referring to it.
+                free_fetched_lob(statement_.session_, lobp);
             }
         }
         else if (type_ == x_longstring)
@@ -335,6 +340,8 @@ void oracle_standard_into_type_backend::post_fetch(
 
                 read_from_lob(statement_.session_,
                     lobp, exchange_type_cast<x_longstring>(data_).value);
+
+                free_fetched_lob(statement_.session_, lobp);
             }
         }
         else if (type_ == x_blob)

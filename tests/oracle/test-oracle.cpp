@@ -1577,6 +1577,11 @@ TEST_CASE("Oracle CLOB temporary LOBs", "[oracle][clob]")
         expr = "s";
     }
 
+    SECTION("Temporary CLOB")
+    {
+        expr = "to_clob(s) || ''";
+    }
+
     // Check fetching the rows one by one, executing the statement twice.
     {
         long_string ls;

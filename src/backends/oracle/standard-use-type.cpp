@@ -330,6 +330,22 @@ OCILobLocator * oracle::create_temp_lob(oracle_session_backend& session)
     return lobp;
 }
 
+void oracle::free_fetched_lob(oracle_session_backend& session,
+    OCILobLocator * lobp)
+{
+    // Checking this doesn't require a round trip to the server, unlike freeing
+    // the LOB, so avoid the latter for the LOBs stored in the database.
+    boolean is_temporary = FALSE;
+    sword res = OCILobIsTemporary(session.envhp_, session.errhp_, lobp,
+        &is_temporary);
+
+    if (res == OCI_SUCCESS && is_temporary)
+    {
+        // ignore errors from this call
+        (void) OCILobFreeTemporary(session.svchp_, session.errhp_, lobp);
+    }
+}
+
 void oracle::free_temp_lob(oracle_session_backend& session,
     OCILobLocator * lobp)
 {

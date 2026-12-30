@@ -349,6 +349,11 @@ void oracle_vector_into_type_backend::post_fetch(bool gotData, indicator * ind)
                 {
                     read_from_lob(statement_.session_,
                         lobps[i], vector_string_value(type_, data_, i));
+
+                    // The query may return a temporary LOB, which must be
+                    // freed now, as fetching the next row replaces the
+                    // locator referring to it.
+                    free_fetched_lob(statement_.session_, lobps[i]);
                 }
             }
         }
