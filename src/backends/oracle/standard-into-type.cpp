@@ -157,15 +157,12 @@ void oracle_standard_into_type_backend::define_by_pos(
         {
             oracleType = SQLT_CLOB;
 
-            // lazy initialization of the LOB locator, it is actually
-            // allocated in pre_exec, which is called right before
-            // statement's execute
+            // Only the locator is needed, fetching the data makes it refer to
+            // the LOB.
+            ociData_ = alloc_lob_locator(statement_.session_);
 
-            OCILobLocator * lobp = nullptr;
-
-            size = sizeof(lobp);
+            size = sizeof(ociData_);
             data = &ociData_;
-            ociData_ = lobp;
         }
         break;
     default:
@@ -186,16 +183,7 @@ void oracle_standard_into_type_backend::define_by_pos(
 
 void oracle_standard_into_type_backend::pre_exec(int /* num */)
 {
-    if (type_ == x_xmltype || type_ == x_longstring)
-    {
-        // Lazy initialization of the LOB locator, which is reused if the
-        // statement is executed again. It's filled by fetching the data, so
-        // there is no need to create a temporary LOB for it.
-        if (!ociData_)
-        {
-            ociData_ = alloc_lob_locator(statement_.session_);
-        }
-    }
+    // nothing to do
 }
 
 void oracle_standard_into_type_backend::pre_fetch()

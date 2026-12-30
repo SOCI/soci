@@ -1630,6 +1630,28 @@ TEST_CASE("Oracle CLOB temporary LOBs", "[oracle][clob]")
     CHECK(count_temp_lobs() == count_before);
 }
 
+TEST_CASE("Oracle nested statement with CLOB", "[oracle][clob]")
+{
+    soci::session sql(backEnd, connectString);
+
+    long_string ls;
+    statement stInner(sql);
+    statement stOuter = (sql.prepare <<
+        "select cursor(select to_clob('row' || level) from dual "
+        "connect by level <= 2) from dual",
+        into(stInner));
+    stInner.exchange(into(ls));
+    stOuter.execute();
+    REQUIRE(stOuter.fetch());
+
+    int row = 0;
+    while (stInner.fetch())
+    {
+        CHECK(ls.value == "row" + std::to_string(++row));
+    }
+    CHECK(row == 2);
+}
+
 
 TEST_CASE("next sequence value", "[oracle][get_next_sequence_value()]")
 {
