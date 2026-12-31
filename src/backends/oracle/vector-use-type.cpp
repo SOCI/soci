@@ -155,6 +155,10 @@ void oracle_vector_use_type_backend::prepare_for_bind(
             std::size_t maxSize = 0;
             std::size_t const vecSize = size();
             prepare_indicators(vecSize);
+
+            // Forget the sizes used by the previous execution, if any.
+            sizes_.clear();
+
             for (std::size_t i = 0; i != vecSize; ++i)
             {
                 std::size_t sz = v[begin_ + i].length();

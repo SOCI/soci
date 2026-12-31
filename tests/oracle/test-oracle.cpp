@@ -734,6 +734,56 @@ TEST_CASE("Oracle bulk insert", "[oracle][insert][bulk]")
     }
 }
 
+// Check that executing the same statement again uses the correct string lengths
+// and not those of the strings used by the first execution.
+TEST_CASE("Oracle bulk insert strings repeatedly", "[oracle][insert][bulk]")
+{
+    soci::session sql(backEnd, connectString);
+
+    basic_table_creator tableCreator(sql);
+
+    std::vector<int> ids{1, 2};
+    std::vector<std::string> names;
+    std::vector<std::string> namesNext;
+
+    SECTION("Longer strings")
+    {
+        names = {"a", "bc"};
+        namesNext = {"longer", "even longer"};
+    }
+
+    SECTION("Shorter strings")
+    {
+        names = {"longer", "even longer"};
+        namesNext = {"a", "bc"};
+    }
+
+    SECTION("Same maximal length")
+    {
+        names = {"a", "long"};
+        namesNext = {"long", "a"};
+    }
+
+    statement st = (sql.prepare <<
+        "insert into soci_test(id, name) values(:id, :name)",
+        use(ids), use(names));
+    st.execute(true);
+
+    ids = {3, 4};
+    std::vector<std::string> const namesFirst = names;
+    names = namesNext;
+    st.execute(true);
+
+    std::vector<std::string> result(10);
+    sql << "select name from soci_test order by id", into(result);
+
+    REQUIRE(result.size() == 4);
+    CHECK(result[0] == namesFirst[0]);
+    CHECK(result[1] == namesFirst[1]);
+    CHECK(result[2] == namesNext[0]);
+    CHECK(result[3] == namesNext[1]);
+}
+
 // more tests for bulk fetch
 TEST_CASE("Oracle bulk fetch", "[oracle][fetch][bulk]")
 {
