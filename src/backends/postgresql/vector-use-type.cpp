@@ -54,6 +54,10 @@ void postgresql_vector_use_type_backend::bind_by_name_bulk(
 
 void postgresql_vector_use_type_backend::pre_use(indicator const * ind)
 {
+    // Free the buffers used by the previous execution of the statement, if any,
+    // and, importantly, ensure that we don't reuse the old values from them.
+    clean_up();
+
     std::size_t vend;
 
     if (end_ != nullptr && *end_ != 0)
@@ -347,4 +351,6 @@ void postgresql_vector_use_type_backend::clean_up()
     {
         delete [] buffers_[i];
     }
+
+    buffers_.clear();
 }
