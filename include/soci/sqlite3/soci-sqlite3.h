@@ -176,6 +176,9 @@ struct sqlite3_vector_use_type_backend : details::vector_use_type_backend
     details::exchange_type type_;
     int position_;
     std::string name_;
+
+    // Used only for std::tm: contains all the dates formatted as strings.
+    std::vector<char> datesBuf_;
 };
 
 struct sqlite3_column_buffer

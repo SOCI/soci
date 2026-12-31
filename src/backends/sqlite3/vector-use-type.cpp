@@ -75,6 +75,11 @@ void sqlite3_vector_use_type_backend::pre_use(indicator const * ind)
 
     int const pos = position_ - 1;
 
+    // size of the buffer used for each date
+    static const size_t dateBufSize = 20;
+    if (type_ == x_stdtm)
+        datesBuf_.resize(vsize * dateBufSize);
+
     for (size_t i = 0; i != vsize; ++i)
     {
         // make sure that each row can accomodate the number of columns
@@ -169,12 +174,12 @@ void sqlite3_vector_use_type_backend::pre_use(indicator const * ind)
             case x_stdtm:
             {
                 std::tm &tm = (*static_cast<std::vector<exchange_type_traits<x_stdtm>::value_type> *>(data_))[i];
-                static const size_t bufSize = 20;
+                char* const buf = &datesBuf_[i * dateBufSize];
 
                 col.type_ = dt_date;
                 col.dataType_ = db_date;
-                col.buffer_.data_ = new char[bufSize];
-                col.buffer_.size_ = format_std_tm(tm, col.buffer_.data_, bufSize);
+                col.buffer_.constData_ = buf;
+                col.buffer_.size_ = format_std_tm(tm, buf, dateBufSize);
                 break;
             }
 
@@ -249,18 +254,5 @@ std::size_t sqlite3_vector_use_type_backend::size() const
 
 void sqlite3_vector_use_type_backend::clean_up()
 {
-    if (type_ != x_stdtm)
-        return;
-
-    int const pos = position_ - 1;
-
-    for (sqlite3_row& row : statement_.useData_)
-    {
-        sqlite3_column &col = row[pos];
-
-        if (col.isNull_)
-            continue;
-
-        delete[] col.buffer_.data_;
-    }
+    datesBuf_.clear();
 }
