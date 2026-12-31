@@ -274,6 +274,9 @@ void db2_vector_use_type_backend::bind_by_name(
 
 void db2_vector_use_type_backend::pre_use(indicator const *ind)
 {
+    // Free the buffer allocated by the previous execution.
+    clean_up();
+
     SQLSMALLINT sqlType;
     SQLSMALLINT cType;
     SQLUINTEGER size;
