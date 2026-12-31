@@ -38,7 +38,7 @@ jobs:
           - lib_type: static
             build_type: Release
 
-    runs-on: windows-2022
+    runs-on: windows-2025
     name: MSVS ${{ matrix.lib_type }} ${{ matrix.build_type }} ${{ matrix.unity_build && '(unity build)' || '' }} ${{ matrix.mssql_driver && format('with "{0}" ODBC driver', matrix.mssql_driver) || '' }}
 
     env:
