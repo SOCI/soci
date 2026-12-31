@@ -12,6 +12,7 @@
 #include "soci-dtocstr.h"
 #include "soci-exchange-cast.h"
 #include "soci-mktime.h"
+#include "common.h"
 // std
 #include <cstdio>
 #include <cstdlib>
@@ -24,6 +25,7 @@
 
 using namespace soci;
 using namespace soci::details;
+using namespace soci::details::sqlite3;
 
 sqlite3_standard_use_type_backend::sqlite3_standard_use_type_backend(
         sqlite3_statement_backend &st)
@@ -171,11 +173,10 @@ void sqlite3_standard_use_type_backend::pre_use(indicator const * ind)
         {
             col.type_ = dt_date;
             col.dataType_ = db_date;
-            static const size_t bufSize = 20;
             std::tm &t = exchange_type_cast<x_stdtm>(data_);
 
-            col.buffer_.data_ = new char[bufSize];
-            col.buffer_.size_ = format_std_tm(t, col.buffer_.data_, bufSize);
+            col.buffer_.data_ = new char[dateBufSize];
+            col.buffer_.size_ = format_std_tm(t, col.buffer_.data_, dateBufSize);
             break;
         }
 

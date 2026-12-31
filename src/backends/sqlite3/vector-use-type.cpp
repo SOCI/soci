@@ -75,8 +75,6 @@ void sqlite3_vector_use_type_backend::pre_use(indicator const * ind)
 
     int const pos = position_ - 1;
 
-    // size of the buffer used for each date
-    static const size_t dateBufSize = 20;
     if (type_ == x_stdtm)
         datesBuf_.resize(vsize * dateBufSize);
 

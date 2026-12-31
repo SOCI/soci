@@ -17,6 +17,10 @@
 
 namespace soci { namespace details { namespace sqlite3 {
 
+// size of the buffer needed for a date in "YYYY-MM-DD hh:mm:ss" format,
+// including the terminating NUL
+constexpr std::size_t dateBufSize = 20;
+
 // helper for vector operations
 template <typename T>
 std::size_t get_vector_size(void *p)
