@@ -2052,6 +2052,33 @@ TEST_CASE_METHOD(common_tests, "Use vector", "[core][use][vector]")
         CHECK(v2[2].tm_sec  == 37);
     }
 
+    // Check that executing the same statement again uses the new values and
+    // doesn't leak the buffers used by the previous execution (the latter is
+    // only detected when running under ASAN or Valgrind).
+    SECTION("repeated use")
+    {
+        std::tm t = std::tm();
+        t.tm_year = 105;
+        t.tm_mday = 1;
+
+        std::vector<std::tm> v(2, t);
+        statement st = (sql.prepare
+            << "insert into soci_test(tm) values(:t)", use(v));
+        st.execute(true);
+
+        v[0].tm_mday = 2;
+        v[1].tm_mday = 3;
+        st.execute(true);
+
+        std::vector<std::tm> v2(5);
+        sql << "select tm from soci_test order by tm", into(v2);
+        REQUIRE(v2.size() == 4);
+        CHECK(v2[0].tm_mday == 1);
+        CHECK(v2[1].tm_mday == 1);
+        CHECK(v2[2].tm_mday == 2);
+        CHECK(v2[3].tm_mday == 3);
+    }
+
     SECTION("const int")
     {
         std::vector<int> v;
